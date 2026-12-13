@@ -3,3 +3,6 @@ pillow
 pycocotools
 trimesh
 gdown
+scipy
+usd-core
+ultralytics

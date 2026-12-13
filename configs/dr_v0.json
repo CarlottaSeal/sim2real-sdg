@@ -1,0 +1,21 @@
+{
+  "image": [640, 480],
+  "rt_subframes": 4,
+  "objects_per_image": [4, 12],
+  "placement_half_extent_m": 0.25,
+  "pose_uniform_mix": 0.5,
+  "object_roughness": [0.3, 0.8],
+  "cam_distance_m": [0.35, 0.9],
+  "cam_elevation_deg": [25, 80],
+  "cam_hfov_deg": [50, 70],
+  "lookat_jitter_m": 0.08,
+  "dome_intensity": [300, 1500],
+  "dome_tint": 0.2,
+  "point_lights": [0, 2],
+  "point_intensity": [2000, 30000],
+  "point_radius_m": [0.02, 0.3],
+  "table_textured_prob": 0.8,
+  "table_uv_scale": [1, 8],
+  "distractors": [0, 6],
+  "distractor_size_m": [0.02, 0.12]
+}
