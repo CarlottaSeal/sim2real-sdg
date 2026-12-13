@@ -21,6 +21,7 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--seed", type=int, default=0)
 args = ap.parse_args()
 
+from sim2real.degrade import degrade
 from sim2real.dr_schema import validate
 
 cfg = json.loads(Path(args.config).read_text())
@@ -40,6 +41,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt
 
 W, H = cfg["image"]
 rng = np.random.default_rng(args.seed)
+rng_img = np.random.default_rng(args.seed + 100_000)  # separate stream: degradations never shift scene sampling
 out = Path(args.out)
 (out / "images").mkdir(parents=True, exist_ok=True)
 (out / "config.json").write_text(json.dumps(cfg, indent=2))
@@ -176,15 +178,22 @@ def sample_pose(name):
 
 
 def place(n_obj):
-    """Non-overlapping footprints inside the placement square; returns [(index, 4x4, r_xy)]."""
+    """Non-overlapping footprints inside the placement square; returns [(index, 4x4, r_xy)].
+    With cluster_prob an object is put against an already placed one, which is what creates occlusion."""
     ext = cfg["placement_half_extent_m"]
+    gap = cfg["placement_gap_m"]
     chosen = rng.choice(28, n_obj, replace=False)
     placed = []
     for idx in chosen:
         sp = sample_pose(NAMES[idx])
         for _ in range(50):
-            xy = rng.uniform(-ext, ext, 2)
-            if all(np.linalg.norm(xy - q[1][:2, 3]) > sp["r_xy"] + q[2] for q in placed):
+            if cfg["cluster_prob"] > 0 and placed and rng.random() < cfg["cluster_prob"]:
+                q = placed[rng.integers(len(placed))]
+                a = rng.uniform(0, 2 * math.pi)
+                xy = q[1][:2, 3] + (sp["r_xy"] + q[2] + gap + 0.002) * np.array([math.cos(a), math.sin(a)])
+            else:
+                xy = rng.uniform(-ext, ext, 2)
+            if all(np.linalg.norm(xy - q[1][:2, 3]) > sp["r_xy"] + q[2] + gap for q in placed):
                 M = rotz(rng.uniform(0, 2 * math.pi)) @ np.array(sp["T"])
                 M[:2, 3] += xy
                 placed.append((idx, M, sp["r_xy"]))
@@ -301,7 +310,8 @@ with open(out / "meta.jsonl", "w") as fm:
     for f in range(args.n):
         meta = randomize()
         rep.orchestrator.step(rt_subframes=cfg["rt_subframes"])
-        img = ann_rgb.get_data()[..., :3]
+        img, deg = degrade(ann_rgb.get_data()[..., :3], cfg, rng_img)
+        meta["degrade"] = deg
         stem = f"{args.seed:03d}_{f:06d}"
         Image.fromarray(img).save(out / "images" / f"{stem}.jpg", quality=92)
         fm.write(json.dumps({"image": stem, **meta, "boxes": raw_boxes()}) + "\n")

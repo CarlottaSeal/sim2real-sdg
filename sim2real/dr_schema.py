@@ -17,6 +17,21 @@ SCHEMA = {
     "table_uv_scale": ("float_range", 0.25, 20),
     "distractors": ("int_range", 0, 15),
     "distractor_size_m": ("float_range", 0.01, 0.3),
+    # clutter: probability that an object is placed touching an already placed one, and the gap kept between footprints
+    "cluster_prob": ("float", 0.0, 1.0),
+    "placement_gap_m": ("float", 0.0, 0.1),
+    # camera-style degradations, applied after rendering
+    "downscale_prob": ("float", 0.0, 1.0),
+    "downscale_factor": ("float_range", 1.0, 4.0),
+    "blur_prob": ("float", 0.0, 1.0),
+    "blur_sigma_px": ("float_range", 0.0, 4.0),
+    "motion_blur_prob": ("float", 0.0, 1.0),
+    "motion_blur_px": ("float_range", 1.0, 15.0),
+    "wb_shift": ("float", 0.0, 0.4),
+    "contrast": ("float_range", 0.4, 1.5),
+    "gamma": ("float_range", 0.5, 2.0),
+    "noise_std": ("float_range", 0.0, 0.1),
+    "jpeg_quality": ("float_range", 20, 100),
 }
 FIXED = {"image", "rt_subframes"}
 
