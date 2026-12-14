@@ -33,7 +33,7 @@ SCHEMA = {
     "noise_std": ("float_range", 0.0, 0.1),
     "jpeg_quality": ("float_range", 20, 100),
 }
-FIXED = {"image", "rt_subframes"}
+FIXED = {"image", "rt_subframes", "real_bg_prob"}  # real_bg_prob: M4 only, not searched
 
 
 def validate(cfg):

@@ -19,6 +19,7 @@ ap.add_argument("--config", required=True)
 ap.add_argument("--n", type=int, required=True)
 ap.add_argument("--out", required=True)
 ap.add_argument("--seed", type=int, default=0)
+ap.add_argument("--bg_dir", help="real background images (M4); used when cfg real_bg_prob > 0")
 args = ap.parse_args()
 
 from sim2real.degrade import degrade
@@ -36,12 +37,17 @@ app = SimulationApp({"headless": True})
 import numpy as np
 import omni.replicator.core as rep
 import omni.usd
-from PIL import Image
+from PIL import Image, ImageFilter
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt
 
 W, H = cfg["image"]
 rng = np.random.default_rng(args.seed)
 rng_img = np.random.default_rng(args.seed + 100_000)  # separate stream: degradations never shift scene sampling
+rng_bg = np.random.default_rng(args.seed + 200_000)  # and backgrounds shift neither
+bg_prob = cfg.get("real_bg_prob", 0.0)
+bgs = sorted(str(p) for p in Path(args.bg_dir).rglob("*.jpg")) if bg_prob > 0 else []
+if bg_prob > 0 and not bgs:
+    sys.exit("real_bg_prob > 0 needs --bg_dir with .jpg images")
 out = Path(args.out)
 (out / "images").mkdir(parents=True, exist_ok=True)
 (out / "config.json").write_text(json.dumps(cfg, indent=2))
@@ -138,6 +144,7 @@ for i in range(15):
     for q in Usd.PrimRange(prim):
         if q.IsA(UsdGeom.Gprim):
             UsdShade.MaterialBindingAPI.Apply(q).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
+    rep.functional.modify.semantics(prim, {"class": "distractor"}, mode="add")
     distractors.append((prim, pbr, tex))
 
 cam = rep.functional.create.camera(position=(0, -1, 1), look_at=(0, 0, 0), parent="/World", name="Cam")
@@ -150,6 +157,22 @@ cam_api.GetClippingRangeAttr().Set(Gf.Vec2f(0.01, 100))
 rp = rep.create.render_product(cam.GetPath(), (W, H))
 ann_rgb = rep.annotators.get("rgb"); ann_rgb.attach(rp)
 ann_tight = rep.annotators.get("bounding_box_2d_tight"); ann_tight.attach(rp)
+if bg_prob > 0:
+    ann_seg = rep.annotators.get("semantic_segmentation"); ann_seg.attach(rp)
+    FG = set(NAMES) | {"distractor"}
+
+
+def composite(img):
+    """Everything that is not an object or a distractor (table, sky) is replaced by a real background view."""
+    seg = ann_seg.get_data()
+    ids = [int(k) for k, v in seg["info"]["idToLabels"].items() if v.get("class") in FG]
+    m = np.isin(seg["data"].reshape(H, W), ids).astype(np.float32)
+    m = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.7)), np.float32)[..., None] / 255
+    k = int(rng_bg.integers(len(bgs)))
+    bg = np.asarray(Image.open(bgs[k]).convert("RGB").resize((W, H)), np.float32)
+    if rng_bg.random() < 0.5:
+        bg = bg[:, ::-1]
+    return (m * img + (1 - m) * bg + 0.5).astype(np.uint8), Path(bgs[k]).parent.name + "/" + Path(bgs[k]).name
 
 
 def look_at(eye, target):
@@ -310,7 +333,10 @@ with open(out / "meta.jsonl", "w") as fm:
     for f in range(args.n):
         meta = randomize()
         rep.orchestrator.step(rt_subframes=cfg["rt_subframes"])
-        img, deg = degrade(ann_rgb.get_data()[..., :3], cfg, rng_img)
+        img = ann_rgb.get_data()[..., :3]
+        if bg_prob > 0 and rng_bg.random() < bg_prob:
+            img, meta["real_bg"] = composite(img)
+        img, deg = degrade(img, cfg, rng_img)
         meta["degrade"] = deg
         stem = f"{args.seed:03d}_{f:06d}"
         Image.fromarray(img).save(out / "images" / f"{stem}.jpg", quality=92)

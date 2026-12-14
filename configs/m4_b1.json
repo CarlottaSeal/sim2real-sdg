@@ -1,0 +1,95 @@
+{
+ "image": [
+  640,
+  480
+ ],
+ "rt_subframes": 4,
+ "objects_per_image": [
+  5,
+  14
+ ],
+ "placement_half_extent_m": 0.25,
+ "pose_uniform_mix": 0.5,
+ "object_roughness": [
+  0.05,
+  0.95
+ ],
+ "cam_distance_m": [
+  0.28,
+  0.72
+ ],
+ "cam_elevation_deg": [
+  25,
+  80
+ ],
+ "cam_hfov_deg": [
+  45,
+  65
+ ],
+ "lookat_jitter_m": 0.08,
+ "dome_intensity": [
+  100,
+  4000
+ ],
+ "dome_tint": 0.4,
+ "point_lights": [
+  0,
+  4
+ ],
+ "point_intensity": [
+  500,
+  80000
+ ],
+ "point_radius_m": [
+  0.02,
+  0.5
+ ],
+ "table_textured_prob": 0.9,
+ "table_uv_scale": [
+  0.5,
+  10
+ ],
+ "distractors": [
+  0,
+  8
+ ],
+ "distractor_size_m": [
+  0.02,
+  0.15
+ ],
+ "cluster_prob": 0.45,
+ "placement_gap_m": 0.0,
+ "downscale_prob": 0.15,
+ "downscale_factor": [
+  1,
+  2
+ ],
+ "blur_prob": 0.3,
+ "blur_sigma_px": [
+  0.3,
+  1.2
+ ],
+ "motion_blur_prob": 0.1,
+ "motion_blur_px": [
+  1,
+  3
+ ],
+ "wb_shift": 0.2,
+ "contrast": [
+  0.7,
+  1.3
+ ],
+ "gamma": [
+  0.75,
+  1.35
+ ],
+ "noise_std": [
+  0,
+  0.03
+ ],
+ "jpeg_quality": [
+  60,
+  100
+ ],
+ "real_bg_prob": 0.5
+}
