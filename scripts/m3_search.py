@@ -37,8 +37,17 @@ def load_round(arm_dir, r):
     return json.loads((d / "result.json").read_text()) if (d / "result.json").exists() else None
 
 
-def run_round(arm, r, k, dev_gt, propose_only=False):
-    arm_dir = ROOT / "out" / "m3" / arm
+def arm_dir_of(arm, rep):
+    return ROOT / "out" / "m3" / (f"rep{rep}" if rep else "") / arm
+
+
+def name_of(arm, r, rep):
+    return f"m3_{f'rep{rep}_' if rep else ''}{arm}_r{r}"
+
+
+def run_round(arm, r, k, dev_gt, propose_only=False, rep=0):
+    """rep 0 is the original search; repeats get their own directories, generation seeds and random draws."""
+    arm_dir = arm_dir_of(arm, rep)
     d = arm_dir / f"round_{r}"; d.mkdir(parents=True, exist_ok=True)
     if (d / "result.json").exists():
         return
@@ -47,7 +56,7 @@ def run_round(arm, r, k, dev_gt, propose_only=False):
 
     if not (d / "config.json").exists():
         if arm == "a3":
-            prop = random_proposal(best["config"], np.random.default_rng(1000 + r))
+            prop = random_proposal(best["config"], np.random.default_rng(1000 + 100 * rep + r))
         else:
             history = [{"round": x["round"], "changes": x["changes"], "rationale": x["rationale"],
                         "dev_mAP": x["dev_mAP"], "dev_AP50": x["dev_AP50"], "dev_recall": x["dev_recall"]} for x in rounds]
@@ -64,13 +73,13 @@ def run_round(arm, r, k, dev_gt, propose_only=False):
     prop = json.loads((d / "proposal.json").read_text())
     cfg = json.loads((d / "config.json").read_text())
 
-    syn = ROOT / "out" / "syn" / f"m3_{arm}_r{r}"
+    syn = ROOT / "out" / "syn" / name_of(arm, r, rep)
     log = d / "log.txt"
     if not (syn / "boxes.jsonl").exists():
         sh([ISAAC_PY, "sdg/generate.py", "--config", str(d / "config.json"), "--n", str(N_IMAGES),
-            "--out", str(syn), "--seed", str(r)], log)
+            "--out", str(syn), "--seed", str(100 * rep + r)], log)
         sh([PY, "sdg/finalize.py", str(syn)], log)
-    run = f"m3_{arm}_r{r}"
+    run = name_of(arm, r, rep)
     if not (ROOT / "out" / "runs" / run / "metrics_dev.json").exists():
         sh([PY, "scripts/train_eval.py", str(syn), "--run", run, "--seed", "0"], log)
     diag = diagnose(dev_gt, json.loads((ROOT / "out" / "runs" / run / "dets_dev.json").read_text()))
@@ -79,12 +88,12 @@ def run_round(arm, r, k, dev_gt, propose_only=False):
            "dev_mAP": diag["mAP"], "dev_AP50": diag["AP50"], "dev_recall": diag["recall"],
            "diag": diag, "train_stats": stats.synthetic(syn), "agent_meta": prop.get("_meta")}
     (d / "result.json").write_text(json.dumps(res, indent=1))
-    print(f"[m3] {arm} round {r}: dev mAP {diag['mAP']:.3f} (best so far {max(best['dev_mAP'], diag['mAP']):.3f}) "
+    print(f"[m3] rep {rep} {arm} round {r}: dev mAP {diag['mAP']:.3f} (best so far {max(best['dev_mAP'], diag['mAP']):.3f}) "
           f"changes {prop['changes']}", flush=True)
 
 
-def seed_round0(arm, dev_gt):
-    d = ROOT / "out" / "m3" / arm / "round_0"; d.mkdir(parents=True, exist_ok=True)
+def seed_round0(arm, dev_gt, rep=0):
+    d = arm_dir_of(arm, rep) / "round_0"; d.mkdir(parents=True, exist_ok=True)
     if (d / "result.json").exists():
         return
     diag = json.loads((ROOT / "out" / "runs" / "a1_s0" / "diag_dev.json").read_text())
@@ -100,12 +109,14 @@ if __name__ == "__main__":
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--arms", nargs="+", default=["a3", "a2"])
     ap.add_argument("--only-propose", action="store_true", help="write round-1 proposals and stop (dry run)")
+    ap.add_argument("--reps", type=int, nargs="+", default=[0], help="independent repeats of the whole search")
     a = ap.parse_args()
     dev_gt = json.loads((ROOT / "out" / "gt" / "hope_video.json").read_text())
-    for arm in a.arms:
-        seed_round0(arm, dev_gt)
-    for r in range(1, a.rounds + 1):
+    for rep in a.reps:
         for arm in a.arms:
-            run_round(arm, r, a.rounds, dev_gt, propose_only=a.only_propose)
-        if a.only_propose:
-            break
+            seed_round0(arm, dev_gt, rep)
+        for r in range(1, a.rounds + 1):
+            for arm in a.arms:
+                run_round(arm, r, a.rounds, dev_gt, propose_only=a.only_propose, rep=rep)
+            if a.only_propose:
+                break
