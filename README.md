@@ -84,8 +84,8 @@ Search 1 alone looked like a clear win: +0.036 test mAP with an interval clear o
 run twice more from DR v0, each repeat with its own generation seeds and random draws, and each search's best round got
 3 training seeds and one test evaluation (`scripts/m6_final.py`).
 
-The agent stayed ahead on dev every time, by +0.085, +0.037 and +0.020 on 3-seed dev means, and its opening moves were
-similar in each search: clustering, a closer camera and mild degradations, then appearance-only changes. On test the
+The agent stayed ahead on dev every time, by +0.085, +0.037 and +0.020 on 3-seed dev means, and its first round was
+the same move in each search: clustering, a closer camera and mild degradations. On test the
 three differences were +0.036, −0.020 and +0.017, and the pooled difference is +0.011 [−0.006, 0.037]. So the agent
 optimizes the dev set better than random search does, but most of that edge does not carry over to the test set. The
 two sets are captured differently: dev is 640×480 handheld video, test is 1920×1080 stills under five controlled
