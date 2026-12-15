@@ -139,3 +139,6 @@ The result is +0.021 test mAP [−0.012, 0.045] and +0.003 on dev. This version 
 - [HOPE dataset](https://github.com/swtyree/hope-dataset) (HOPE-Video, object meshes)
 - [BOP benchmark, HOPE](https://bop.felk.cvut.cz/datasets/) (validation images and ground truth)
 - [Mip-NeRF 360 scenes](https://jonbarron.info/mipnerf360/) (background captures)
+
+The sample and qualitative figures include downsized frames from HOPE-Video and views rendered from Mip-NeRF 360
+captures; those images belong to their authors.
