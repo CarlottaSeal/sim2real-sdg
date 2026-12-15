@@ -9,6 +9,8 @@ import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+sys.path.insert(0, str(ROOT / "scripts"))
 OUT = ROOT / "docs" / "figs"
 OUT.mkdir(parents=True, exist_ok=True)
 BLUE, GREY, LIGHT, TEXT, TEXT2 = "#257de0", "#9a9a9a", "#d0d0d0", "#191919", "#666666"
@@ -17,22 +19,39 @@ plt.rcParams.update({"font.size": 10, "axes.edgecolor": LIGHT, "axes.labelcolor"
                      "ytick.color": TEXT2, "axes.spines.top": False, "axes.spines.right": False})
 
 
+def _dev_mean(runs):
+    return float(np.mean([json.loads((ROOT / "out/runs" / r / "metrics_dev.json").read_text())["mAP"] for r in runs]))
+
+
 def results():
-    m3, m4 = json.loads((ROOT / "out/m3/final.json").read_text()), json.loads((ROOT / "out/m4/compare.json").read_text())
-    arms = [("DR v0 (A1)", m3["test"]["mAP"]["a1"]), ("Random search (A3)", m3["test"]["mAP"]["a3"]),
-            ("Agent search (A2)", m3["test"]["mAP"]["a2"]), ("Agent + 3DGS bg (B1)", m4["test"]["mAP"]["b1"])]
-    fig, ax = plt.subplots(figsize=(7, 2.8), dpi=150)
-    for i, (name, r) in enumerate(arms):
-        c = BLUE if "A2" in name else GREY
-        ax.plot(r["ci95"], [i, i], color=c, lw=2, solid_capstyle="round")
-        ax.plot(r["mean"], i, "o", color=c, ms=8, mec="white", mew=2)
-        ax.text(r["ci95"][1] + 0.006, i, f"{r['mean']:.3f}", va="center", color=TEXT)
-    ax.set_yticks(range(len(arms)), [a for a, _ in arms])
-    ax.invert_yaxis()
-    ax.set_xlim(0.43, 0.78)
-    ax.set_xlabel("test mAP (BOP HOPE val), mean of 3 seeds, 95% scene-bootstrap interval")
+    """Agent minus random search, per search and pooled: test difference with its paired interval, dev beside it."""
+    m6 = json.loads((ROOT / "out/m6/final.json").read_text())
+    from m6_final import runs_for  # noqa: E402
+    rows = []
+    for rep in [0, 1, 2]:
+        dev = [_dev_mean(runs_for(arm, rep, m6["picked"][f"{arm}_rep{rep}"]["round"])[1]) for arm in ["a3", "a2"]]
+        rows.append((f"search {rep + 1}", m6["diff"][f"a2_rep{rep}-a3_rep{rep}"], dev[1] - dev[0]))
+    devs = [d for _, _, d in rows]
+    rows.append(("pooled, 3 searches", m6["diff"]["a2-a3"], float(np.mean(devs))))
+    fig, ax = plt.subplots(figsize=(7, 2.9), dpi=150)
+    for i, (name, d, dv) in enumerate(rows):
+        c = BLUE if name.startswith("pooled") else GREY
+        ax.plot(d["ci95"], [i, i], color=c, lw=2, solid_capstyle="round")
+        ax.plot(d["point"], i, "o", color=c, ms=8, mec="white", mew=2)
+        ax.plot(dv, i, "D", ms=6, mfc="white", mec=TEXT2, mew=1.5)
+        ax.text(0.118, i, f"{d['point']:+.3f}", va="center", ha="right", color=TEXT, fontsize=9)
+        ax.text(0.148, i, f"{dv:+.3f}", va="center", ha="right", color=TEXT2, fontsize=9)
+    ax.text(0.118, -0.75, "test", ha="right", color=TEXT, fontsize=9, fontweight="bold")
+    ax.text(0.148, -0.75, "dev", ha="right", color=TEXT2, fontsize=9, fontweight="bold")
+    ax.axvline(0, color=TEXT2, lw=1)
+    ax.set_yticks(range(len(rows)), [r[0] for r in rows])
+    ax.invert_yaxis(); ax.set_ylim(len(rows) - 0.5, -1.0)
+    ax.set_xlim(-0.06, 0.15)
+    ax.set_xticks([-0.05, -0.025, 0, 0.025, 0.05, 0.075, 0.1])
+    ax.set_xlabel("agent minus random search, mAP\n(dot and line: test with paired 95% interval; diamond: dev, 3 seeds)")
     ax.grid(axis="x", color="#efefef")
-    fig.suptitle("Agent-searched synthetic data: 0.554 → 0.631 mAP on real test images", x=0.01, ha="left", color=TEXT, fontsize=11)
+    fig.suptitle("The agent wins on dev in every search; on test the pooled gain is within noise", x=0.01, ha="left",
+                 color=TEXT, fontsize=11)
     fig.tight_layout(); fig.savefig(OUT / "results.png"); plt.close(fig)
 
 

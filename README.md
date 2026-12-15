@@ -5,25 +5,26 @@ The project finds where the synthetic-to-real gap comes from, then tests two way
 reads failure diagnostics and edits the generator config, and real backgrounds reconstructed with 3D Gaussian
 Splatting.
 
-![test mAP per arm](docs/figs/results.png)
+![agent minus random search](docs/figs/results.png)
 
-| Arm | What changes | Test mAP (3 seeds) |
+Both kinds of config search beat hand-set randomization on real test images. The agent beats random search on the
+dev set in every one of three independent searches, but on the test set its pooled lead is +0.011 mAP, within noise.
+
+| Arm | What changes | Test mAP (3 seeds per search) |
 | --- | --- | --- |
-| A1 | Hand-set domain randomization (DR v0) | 0.554 ± 0.009 |
-| A3 | Random search over the DR config, 5 rounds | 0.595 ± 0.015 |
-| A2 | Agent search over the DR config, 5 rounds | **0.631 ± 0.016** |
-| B1 | A2's config, real 3DGS backgrounds on half the images | 0.652 ± 0.009 |
+| A1 | Hand-set domain randomization (DR v0) | 0.554 |
+| A3 | Random search over the DR config, 5 rounds; 3 searches | 0.601 (0.595, 0.622, 0.585) |
+| A2 | Agent search over the DR config, 5 rounds; 3 searches | 0.612 (0.631, 0.602, 0.603) |
+| B1 | Search 1's agent config, real 3DGS backgrounds on half the images | 0.652 |
 
 Paired differences on the test set (scene bootstrap, 95% interval):
 
 | Comparison | Test mAP difference |
 | --- | --- |
-| Agent vs random search (A2 − A3) | +0.036 [0.014, 0.064] |
-| Agent vs DR v0 (A2 − A1) | +0.077 [0.035, 0.122] |
-| Real backgrounds (B1 − A2) | +0.021 [−0.012, 0.045] |
-
-The agent beats the random-search control by a margin the bootstrap separates from zero. Real backgrounds point the
-same way but do not clear zero with 10 test scenes.
+| Agent vs random search, pooled over 3 searches | +0.011 [−0.006, 0.037] |
+| Agent vs random search, search 1 / 2 / 3 | +0.036 [0.014, 0.064] / −0.020 [−0.047, 0.016] / +0.017 [−0.011, 0.055] |
+| Search 1: agent vs DR v0 / random vs DR v0 | +0.077 [0.035, 0.122] / +0.041 [0.010, 0.073] |
+| Real backgrounds vs the same config without them | +0.021 [−0.012, 0.045] |
 
 ## Setup
 
@@ -72,14 +73,27 @@ generation seed and training seed.
 
 ![dev mAP per round](docs/figs/search.png)
 
-The agent's first proposal attacked occlusion, object size and image quality at once and reached 0.626. Pushing
+In search 1 (above), the agent's first proposal attacked occlusion, object size and image quality at once and reached 0.626. Pushing
 geometry harder in round 2 lost ground. The agent then restored the round-1 geometry and changed only appearance,
 reaching 0.681 and 0.686. Random search found its best round (0.613) when it turned on motion blur. Its last draw put
 the camera 1.3–1.5 m away and collapsed to 0.044.
 
+### Repeating the search
+
+Search 1 alone looked like a clear win: +0.036 test mAP with an interval clear of zero. To check it, both arms were
+run twice more from DR v0, each repeat with its own generation seeds and random draws, and each search's best round got
+3 training seeds and one test evaluation (`scripts/m6_final.py`).
+
+The agent stayed ahead on dev every time, by +0.085, +0.037 and +0.020 on 3-seed dev means, and its opening moves were
+similar in each search: clustering, a closer camera and mild degradations, then appearance-only changes. On test the
+three differences were +0.036, −0.020 and +0.017, and the pooled difference is +0.011 [−0.006, 0.037]. So the agent
+optimizes the dev set better than random search does, but most of that edge does not carry over to the test set. The
+two sets are captured differently: dev is 640×480 handheld video, test is 1920×1080 stills under five controlled
+lightings. Both searches gain about 0.05 over DR v0 on test.
+
 ### Which changes mattered
 
-Starting from the agent's best config, one group of parameters at a time was reverted to DR v0, with the same
+Starting from the agent's best config in search 1, one group of parameters at a time was reverted to DR v0, with the same
 generation and training seeds (dev only):
 
 ![ablation](docs/figs/ablation.png)
@@ -109,8 +123,10 @@ The result is +0.021 test mAP [−0.012, 0.045] and +0.003 on dev. This version 
 
 ## Limitations
 
-- **One search per arm.** The comparison is one agent run against one random run; another random draw could land
-  higher or lower.
+- **Dev and test differ.** Every decision is made on HOPE-Video. Gains that come from fitting its look, such as its blur
+  and noise, transfer only partly to the BOP test images, which is where the agent's dev lead mostly disappears.
+- **Three searches per arm.** The pooled comparison rests on 3 searches of 5 rounds each; more searches or longer ones
+  could move it either way.
 - **Selection bias on dev.** Each arm's final config is the best of six seed-0 dev scores, so its dev numbers are
   optimistic. The test numbers are not affected by the choice.
 - **Small test set.** 10 independent scenes give intervals of about ±0.1 mAP per arm. Paired differences are tighter
@@ -125,9 +141,10 @@ The result is +0.021 test mAP [−0.012, 0.045] and +0.003 on dev. This version 
 | `sim2real/` | GT loading, visibility, evaluation, diagnostics, degradations, config schema, agent and random proposals |
 | `scripts/m0_*`, `m1_*` | Data download, ground truth, USD conversion, stable poses, textures |
 | `scripts/train_eval.py` | Train one seed and score dev (and test with `--test`) |
-| `scripts/m3_search.py` | The agent and random-search loop (resumable) |
+| `scripts/m3_search.py` | The agent and random-search loop (resumable; `--reps` for repeated searches) |
 | `scripts/m3_final.py`, `m3_ablation.py` | 3-seed finals with paired bootstrap; leave-one-group-out ablation |
 | `scripts/m4_render_bg.py`, `m4_compare.py` | 3DGS background views; B1 vs B0 comparison |
+| `scripts/m6_final.py` | 3-seed finals of all three searches per arm, pooled paired comparison |
 | `scripts/m5_figures.py` | The figures above |
 | `configs/` | DR v0 and the M4 config; the searched configs are under `out/m3/` |
 
